@@ -72,7 +72,7 @@
             setTopGames([]);
 
             try {
-              const response1 = await fetch('https://api.anthropic.com/v1/messages', {
+             const response1 = await fetch('https://jeux-analyzer-backend.vercel.app/p/api/analyze', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -105,7 +105,7 @@
               
               setPhilibertGames(philibertList);
 
-              const response2 = await fetch('https://api.anthropic.com/v1/messages', {
+              const response1 = await fetch('https://jeux-analyzer-backend.vercel.app/api/analyze', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -138,7 +138,7 @@
               
               setBggGames(bggList);
 
-              const response3 = await fetch('https://api.anthropic.com/v1/messages', {
+              const response1 = await fetch('https://jeux-analyzer-backend.vercel.app//api/analyze', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
