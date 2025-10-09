@@ -9,10 +9,8 @@
     <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#6366f1">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <style>
         body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
     </style>
@@ -22,6 +20,8 @@
     
     <script type="text/babel">
         const { useState } = React;
+        
+        const BACKEND_URL = 'https://jeux-analyzer-backend.vercel.app/api/analyze';
         
         function PhilibertAnalyzer() {
           const [loading, setLoading] = useState(false);
@@ -72,7 +72,8 @@
             setTopGames([]);
 
             try {
-             const response1 = await fetch('https://jeux-analyzer-backend.vercel.app/p/api/analyze', {
+              console.log('Appel API Philibert...');
+              const response1 = await fetch(BACKEND_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -86,10 +87,13 @@
               });
 
               if (!response1.ok) {
+                const errorText = await response1.text();
+                console.error('Erreur Philibert:', errorText);
                 throw new Error('Erreur API Philibert: ' + response1.status);
               }
 
               const data1 = await response1.json();
+              console.log('Reponse Philibert:', data1);
               
               if (!data1.content || !data1.content[0] || !data1.content[0].text) {
                 throw new Error('Reponse Philibert invalide');
@@ -105,7 +109,8 @@
               
               setPhilibertGames(philibertList);
 
-              const response1 = await fetch('https://jeux-analyzer-backend.vercel.app/api/analyze', {
+              console.log('Appel API BGG...');
+              const response2 = await fetch(BACKEND_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -119,10 +124,13 @@
               });
 
               if (!response2.ok) {
+                const errorText = await response2.text();
+                console.error('Erreur BGG:', errorText);
                 throw new Error('Erreur API BGG: ' + response2.status);
               }
 
               const data2 = await response2.json();
+              console.log('Reponse BGG:', data2);
               
               if (!data2.content || !data2.content[0] || !data2.content[0].text) {
                 throw new Error('Reponse BGG invalide');
@@ -138,7 +146,8 @@
               
               setBggGames(bggList);
 
-              const response1 = await fetch('https://jeux-analyzer-backend.vercel.app//api/analyze', {
+              console.log('Appel API TOP10...');
+              const response3 = await fetch(BACKEND_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -151,7 +160,15 @@
                 })
               });
 
+              if (!response3.ok) {
+                const errorText = await response3.text();
+                console.error('Erreur TOP10:', errorText);
+                throw new Error('Erreur API TOP10: ' + response3.status);
+              }
+
               const data3 = await response3.json();
+              console.log('Reponse TOP10:', data3);
+              
               if (!data3.content || !data3.content[0] || !data3.content[0].text) {
                 throw new Error('Reponse top10 invalide');
               }
@@ -171,9 +188,12 @@
                 errorMsg = 'Erreur authentification API.';
               } else if (errorMsg.includes('500')) {
                 errorMsg = 'Erreur serveur API. Reessayez dans quelques instants.';
+              } else if (errorMsg.includes('Failed to fetch')) {
+                errorMsg = 'Impossible de contacter le serveur. Verifiez votre connexion internet.';
               }
               
               setError(errorMsg);
+              console.error('Erreur complete:', err);
             } finally {
               setLoading(false);
             }
