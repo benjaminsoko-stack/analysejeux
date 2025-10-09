@@ -1,73 +1,407 @@
-export default async function handler(req, res) {
-  // CORS headers
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
-
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method not allowed' });
-  }
-
-  try {
-    const { messages, model, max_tokens } = req.body;
-
-    // Extraire le contenu du message utilisateur
-    const userMessage = messages && messages[0] ? messages[0].content : '';
-
-    // Appel à l'API Mistral
-    const response = await fetch('https://api.mistral.ai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${process.env.MISTRAL_API_KEY}`
-      },
-      body: JSON.stringify({
-        model: 'mistral-large-latest',
-        messages: [
-          {
-            role: 'user',
-            content: userMessage
-          }
-        ],
-        max_tokens: max_tokens || 4000,
-        temperature: 0.7
-      })
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      console.error('Mistral API Error:', errorData);
-      return res.status(response.status).json({ 
-        error: `API Error: ${response.status}`,
-        details: errorData 
-      });
-    }
-
-    const data = await response.json();
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Analyseur de tendances jeux de société - Philibert + BoardGameGeek">
+    <title>Analyseur Tendances Jeux</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <meta name="theme-color" content="#6366f1">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <style>
+        body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
     
-    // Convertir la réponse Mistral au format Claude pour compatibilité
-    const claudeFormatResponse = {
-      content: [
-        {
-          type: 'text',
-          text: data.choices && data.choices[0] ? data.choices[0].message.content : ''
+    <script type="text/babel">
+        const { useState } = React;
+        
+        const BACKEND_URL = 'https://jeux-analyzer-backend.vercel.app/api/analyze';
+        
+        function PhilibertAnalyzer() {
+          const [loading, setLoading] = useState(false);
+          const [philibertGames, setPhilibertGames] = useState([]);
+          const [bggGames, setBggGames] = useState([]);
+          const [topGames, setTopGames] = useState([]);
+          const [previousTopGames, setPreviousTopGames] = useState([]);
+          const [error, setError] = useState('');
+          const [selectedSource, setSelectedSource] = useState('both');
+          const [lastAnalysisTime, setLastAnalysisTime] = useState(null);
+          const [cooldownRemaining, setCooldownRemaining] = useState(0);
+
+          const analyzeMarket = async () => {
+            if (lastAnalysisTime) {
+              const timeSinceLastAnalysis = Date.now() - lastAnalysisTime;
+              const cooldownTime = 60000;
+              
+              if (timeSinceLastAnalysis < cooldownTime) {
+                const remainingSeconds = Math.ceil((cooldownTime - timeSinceLastAnalysis) / 1000);
+                setError(`Veuillez attendre ${remainingSeconds} secondes avant la prochaine analyse (limite API)`);
+                setCooldownRemaining(remainingSeconds);
+                
+                const interval = setInterval(() => {
+                  setCooldownRemaining(prev => {
+                    if (prev <= 1) {
+                      clearInterval(interval);
+                      setError('');
+                      return 0;
+                    }
+                    return prev - 1;
+                  });
+                }, 1000);
+                
+                return;
+              }
+            }
+            
+            setLoading(true);
+            setError('');
+            setCooldownRemaining(0);
+            
+            if (topGames.length > 0) {
+              setPreviousTopGames(topGames);
+            }
+            
+            setPhilibertGames([]);
+            setBggGames([]);
+            setTopGames([]);
+
+            try {
+              console.log('Appel API Philibert...');
+              const response1 = await fetch(BACKEND_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  model: 'claude-sonnet-4-20250514',
+                  max_tokens: 4000,
+                  messages: [{
+                    role: 'user',
+                    content: 'Tu es expert extraction donnees jeux. Liste jeux Philibert: Toypocalypse 22.50 euros, Take Time 22.50 euros, Star Wars Bataille Hoth 45.95 euros, Exit Calendrier 36.90 euros, Duel Cardia 13.50 euros, Riftbound 119.90 euros, Moustache 15.50 euros, Sea Salt Paper 4.50 euros, Tag Team 20.50 euros, Pokemon boosters 19.95 euros, Gwent 34.95 euros, Anarchy 40.90 euros, Lorcana 5.90 euros, Ruines Narak 71.95 euros, Clank Catacombes 26.90 euros, Unlock 31.95 euros, Horreur Arkham 19.95 euros, Smile Life 10.95 euros, Miams 17.90 euros, Faraway 5.90 euros. Reponds UNIQUEMENT avec JSON valide sans markdown ni backticks: {"games":[{"title":"nom jeu","price":"prix en euros","description":"courte desc","category":"type jeu"}]}'
+                  }]
+                })
+              });
+
+              if (!response1.ok) {
+                const errorText = await response1.text();
+                console.error('Erreur Philibert:', errorText);
+                throw new Error('Erreur API Philibert: ' + response1.status);
+              }
+
+              const data1 = await response1.json();
+              console.log('Reponse Philibert:', data1);
+              
+              if (!data1.content || !data1.content[0] || !data1.content[0].text) {
+                throw new Error('Reponse Philibert invalide');
+              }
+              
+              let text1 = data1.content[0].text.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+              const parsedPhilibert = JSON.parse(text1);
+              const philibertList = parsedPhilibert.games || [];
+              
+              if (philibertList.length === 0) {
+                throw new Error('Aucun jeu Philibert trouve');
+              }
+              
+              setPhilibertGames(philibertList);
+
+              console.log('Appel API BGG...');
+              const response2 = await fetch(BACKEND_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  model: 'claude-sonnet-4-20250514',
+                  max_tokens: 4000,
+                  messages: [{
+                    role: 'user',
+                    content: 'Tu es expert extraction. Top 30 jeux BoardGameGeek: Brass Birmingham, Pandemic Legacy Season 1, Ark Nova, Gloomhaven, Twilight Imperium 4, Dune Imperium, Terraforming Mars, War of the Ring, Star Wars Rebellion, Dune Uprising, Spirit Island, Gloomhaven Jaws Lion, Gaia Project, Twilight Struggle, Through Ages, Castles Burgundy, Great Western Trail, Eclipse, Scythe, Brass Lancashire, 7 Wonders Duel, Frosthaven, Nemesis, Clank Legacy, Feast Odin, Concordia, Lost Ruins Arnak, Arkham Horror Card, Root, Wingspan. Reponds UNIQUEMENT avec JSON valide sans markdown ni backticks: {"games":[{"rank":1,"title":"nom exact","category":"type","rating":"8.5"}]}'
+                  }]
+                })
+              });
+
+              if (!response2.ok) {
+                const errorText = await response2.text();
+                console.error('Erreur BGG:', errorText);
+                throw new Error('Erreur API BGG: ' + response2.status);
+              }
+
+              const data2 = await response2.json();
+              console.log('Reponse BGG:', data2);
+              
+              if (!data2.content || !data2.content[0] || !data2.content[0].text) {
+                throw new Error('Reponse BGG invalide');
+              }
+              
+              let text2 = data2.content[0].text.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+              const parsedBGG = JSON.parse(text2);
+              const bggList = parsedBGG.games || [];
+              
+              if (bggList.length === 0) {
+                throw new Error('Aucun jeu BGG trouve');
+              }
+              
+              setBggGames(bggList);
+
+              console.log('Appel API TOP10...');
+              const response3 = await fetch(BACKEND_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  model: 'claude-sonnet-4-20250514',
+                  max_tokens: 3000,
+                  messages: [{
+                    role: 'user',
+                    content: `Expert analyse jeux. MISSION: Creer TOP 10 ABSOLU France+Monde combine. PHILIBERT France: ${JSON.stringify(philibertList.slice(0, 20))} BGG Mondial: ${JSON.stringify(bggList.slice(0, 20))} CRITERES: Vente France important, Classement BGG important, Present dans les 2 = BONUS. GENERE TOP 10. JSON sans backticks: {"top10":[{"rank":1,"title":"nom exact","score":95,"inPhilibert":true,"inBGG":true,"philRank":3,"bggRank":5,"price":"29.90","reason":"Raison courte"}]} Titre EXACT. Score sur 100.`
+                  }]
+                })
+              });
+
+              if (!response3.ok) {
+                const errorText = await response3.text();
+                console.error('Erreur TOP10:', errorText);
+                throw new Error('Erreur API TOP10: ' + response3.status);
+              }
+
+              const data3 = await response3.json();
+              console.log('Reponse TOP10:', data3);
+              
+              if (!data3.content || !data3.content[0] || !data3.content[0].text) {
+                throw new Error('Reponse top10 invalide');
+              }
+              let text3 = data3.content[0].text.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+              const parsedTop = JSON.parse(text3);
+              const top10List = parsedTop.top10 || [];
+              setTopGames(top10List);
+              
+              setLastAnalysisTime(Date.now());
+              
+            } catch (err) {
+              let errorMsg = err.message || 'Erreur analyse';
+              
+              if (errorMsg.includes('429')) {
+                errorMsg = 'Limite API atteinte. Veuillez attendre 1-2 minutes avant de reessayer.';
+              } else if (errorMsg.includes('401')) {
+                errorMsg = 'Erreur authentification API.';
+              } else if (errorMsg.includes('500')) {
+                errorMsg = 'Erreur serveur API. Reessayez dans quelques instants.';
+              } else if (errorMsg.includes('Failed to fetch')) {
+                errorMsg = 'Impossible de contacter le serveur. Verifiez votre connexion internet.';
+              }
+              
+              setError(errorMsg);
+              console.error('Erreur complete:', err);
+            } finally {
+              setLoading(false);
+            }
+          };
+
+          const exportCSV = () => {
+            const gamesToExport = selectedSource === 'philibert' ? philibertGames :
+                                  selectedSource === 'bgg' ? bggGames :
+                                  [...philibertGames, ...bggGames];
+            
+            if (gamesToExport.length === 0) {
+              alert('Analyser avant export');
+              return;
+            }
+
+            let csv = 'Source,Rang,Titre,Prix,Description,Categorie,Rating\n';
+            
+            if (selectedSource === 'philibert' || selectedSource === 'both') {
+              philibertGames.forEach((g, i) => {
+                csv += `Philibert,${i + 1},"${g.title}","${g.price}","${g.description || ''}","${g.category || ''}",\n`;
+              });
+            }
+            
+            if (selectedSource === 'bgg' || selectedSource === 'both') {
+              bggGames.forEach((g) => {
+                csv += `BGG,${g.rank || ''},"${g.title}",,"","${g.category || ''}","${g.rating || ''}"\n`;
+              });
+            }
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            const today = new Date().toISOString().split('T')[0];
+            a.download = `analyse_marche_${today}.csv`;
+            a.style.display = 'none';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+            alert('Export CSV reussi');
+          };
+
+          const avgPricePhilibert = philibertGames.length > 0 
+            ? (philibertGames.reduce((sum, g) => {
+                const p = parseFloat(g.price.replace(/[^0-9.]/g, ''));
+                return sum + (isNaN(p) ? 0 : p);
+              }, 0) / philibertGames.length).toFixed(0)
+            : 0;
+
+          return (
+            <div className="min-h-screen bg-gradient-to-br from-purple-900 via-blue-900 to-indigo-900 p-6">
+              <div className="max-w-7xl mx-auto">
+                <div className="text-center mb-8">
+                  <h1 className="text-5xl font-bold text-white mb-4">🎲 Analyseur Tendances Multi-Sources</h1>
+                  <p className="text-xl text-purple-200">Philibert (France) + BoardGameGeek (Mondial)</p>
+                </div>
+
+                <div className="flex gap-4 mb-8 justify-center flex-wrap">
+                  <button
+                    onClick={analyzeMarket}
+                    disabled={loading || cooldownRemaining > 0}
+                    className="bg-gradient-to-r from-pink-500 to-purple-500 hover:from-pink-600 hover:to-purple-600 text-white font-bold py-4 px-8 rounded-full text-xl shadow-lg transform transition hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {loading ? '⏳ Analyse en cours...' : cooldownRemaining > 0 ? `⏱️ Attendre ${cooldownRemaining}s` : '✨ Analyser Philibert + BGG'}
+                  </button>
+
+                  <button onClick={exportCSV} className="bg-gradient-to-r from-green-500 to-teal-500 hover:from-green-600 hover:to-teal-600 text-white font-bold py-4 px-8 rounded-full text-xl shadow-lg transform transition hover:scale-105">
+                    💾 Exporter CSV
+                  </button>
+                </div>
+
+                {error && (
+                  <div className="bg-red-500 bg-opacity-20 border-2 border-red-500 rounded-lg p-4 mb-6">
+                    <p className="text-red-200">⚠️ {error}</p>
+                  </div>
+                )}
+
+                {(philibertGames.length > 0 || bggGames.length > 0) && (
+                  <>
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                      <div className="bg-white bg-opacity-10 backdrop-blur-lg rounded-xl p-4 text-center">
+                        <p className="text-purple-200 text-sm">Jeux Philibert</p>
+                        <p className="text-white text-4xl font-bold">{philibertGames.length}</p>
+                      </div>
+                      <div className="bg-white bg-opacity-10 backdrop-blur-lg rounded-xl p-4 text-center">
+                        <p className="text-purple-200 text-sm">Jeux BGG</p>
+                        <p className="text-white text-4xl font-bold">{bggGames.length}</p>
+                      </div>
+                      <div className="bg-white bg-opacity-10 backdrop-blur-lg rounded-xl p-4 text-center">
+                        <p className="text-purple-200 text-sm">Prix moyen FR</p>
+                        <p className="text-white text-4xl font-bold">{avgPricePhilibert}€</p>
+                      </div>
+                      <div className="bg-white bg-opacity-10 backdrop-blur-lg rounded-xl p-4 text-center">
+                        <p className="text-purple-200 text-sm">MAJ</p>
+                        <p className="text-white text-2xl font-bold">
+                          {new Date().toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'})}
+                        </p>
+                      </div>
+                    </div>
+
+                    {topGames.length > 0 && (
+                      <div className="bg-white bg-opacity-10 backdrop-blur-lg rounded-2xl p-6 mb-6">
+                        <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
+                          <h2 className="text-3xl font-bold text-white">📊 TOP 10 France + Monde</h2>
+                          {previousTopGames.length === 0 && (
+                            <div className="bg-blue-500 bg-opacity-30 px-4 py-2 rounded-lg border border-blue-300">
+                              <span className="text-white text-sm font-semibold">📊 Première analyse - Relancez dans 60s pour voir les mouvements</span>
+                            </div>
+                          )}
+                        </div>
+                        
+                        <div className="space-y-3">
+                          {topGames.map((game, index) => {
+                            const previousIndex = previousTopGames.findIndex(g => g.title === game.title);
+                            let movement = null;
+                            
+                            if (previousIndex !== -1) {
+                              if (previousIndex > index) movement = 'up';
+                              else if (previousIndex < index) movement = 'down';
+                              else movement = 'same';
+                            }
+                            
+                            return (
+                              <div key={index} className="bg-gradient-to-br from-purple-600 from-opacity-40 to-blue-600 to-opacity-40 border border-white border-opacity-20 rounded-xl p-4 hover:from-opacity-50 hover:to-opacity-50 transition shadow-lg">
+                                <div className="flex items-start gap-4">
+                                  <div className="flex flex-col items-center min-w-20">
+                                    <span className={`text-5xl font-bold ${index === 0 ? 'text-yellow-300' : index === 1 ? 'text-gray-200' : index === 2 ? 'text-orange-300' : 'text-white'}`}>
+                                      #{game.rank}
+                                    </span>
+                                    {movement && (
+                                      <div className="flex items-center gap-1 mt-2 bg-black bg-opacity-30 px-2 py-1 rounded-lg">
+                                        {movement === 'up' && <><span className="text-green-300 text-3xl font-bold">↑</span><span className="text-green-300 text-lg font-bold">+{previousIndex - index}</span></>}
+                                        {movement === 'down' && <><span className="text-red-300 text-3xl font-bold">↓</span><span className="text-red-300 text-lg font-bold">-{index - previousIndex}</span></>}
+                                        {movement === 'same' && <span className="text-blue-300 text-2xl font-bold">═</span>}
+                                      </div>
+                                    )}
+                                    {!movement && previousTopGames.length > 0 && (
+                                      <div className="mt-2 bg-blue-500 bg-opacity-50 px-3 py-1 rounded-lg">
+                                        <span className="text-white text-sm font-bold">NEW</span>
+                                      </div>
+                                    )}
+                                  </div>
+                                  
+                                  <div className="flex-1">
+                                    <div className="flex items-start justify-between mb-2">
+                                      <h3 className="text-white font-bold text-xl drop-shadow-lg">{game.title}</h3>
+                                      {game.price && <span className="text-green-300 font-bold text-xl bg-black bg-opacity-30 px-3 py-1 rounded-lg">{game.price}</span>}
+                                    </div>
+                                    
+                                    <div className="flex items-center gap-2 mb-2 flex-wrap">
+                                      <div className="bg-yellow-500 bg-opacity-50 px-3 py-1 rounded-full">
+                                        <span className="text-white text-sm font-bold">Score: {game.score}/100</span>
+                                      </div>
+                                      {game.inPhilibert && (
+                                        <div className="bg-blue-600 bg-opacity-60 px-3 py-1 rounded-full border border-blue-300 border-opacity-50">
+                                          <span className="text-white text-sm font-semibold">🇫🇷 FR #{game.philRank}</span>
+                                        </div>
+                                      )}
+                                      {game.inBGG && (
+                                        <div className="bg-orange-600 bg-opacity-60 px-3 py-1 rounded-full border border-orange-300 border-opacity-50">
+                                          <span className="text-white text-sm font-semibold">🌍 BGG #{game.bggRank}</span>
+                                        </div>
+                                      )}
+                                    </div>
+                                    
+                                    <p className="text-white text-sm italic bg-black bg-opacity-20 p-2 rounded">{game.reason}</p>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                        
+                        <div className="mt-6 p-4 bg-purple-600 bg-opacity-40 rounded-lg border border-white border-opacity-20">
+                          <h3 className="text-white font-bold mb-3">✨ Légende des mouvements</h3>
+                          {previousTopGames.length === 0 ? (
+                            <div className="bg-yellow-500 bg-opacity-20 p-3 rounded border border-yellow-400">
+                              <p className="text-white text-sm">⏳ <strong>Les indicateurs apparaitront lors de la prochaine analyse.</strong><br/>Relancez dans 60 secondes pour voir les évolutions !</p>
+                            </div>
+                          ) : (
+                            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                              <div className="flex items-center gap-2 bg-black bg-opacity-30 p-2 rounded"><span className="text-green-300 text-2xl font-bold">↑</span><span className="text-white font-semibold">En hausse</span></div>
+                              <div className="flex items-center gap-2 bg-black bg-opacity-30 p-2 rounded"><span className="text-red-300 text-2xl font-bold">↓</span><span className="text-white font-semibold">En baisse</span></div>
+                              <div className="flex items-center gap-2 bg-black bg-opacity-30 p-2 rounded"><span className="text-blue-300 text-2xl font-bold">═</span><span className="text-white font-semibold">Stable</span></div>
+                              <div className="flex items-center gap-2 bg-black bg-opacity-30 p-2 rounded"><span className="text-white font-bold bg-blue-500 px-2 py-1 rounded">NEW</span><span className="text-white font-semibold">Nouveau</span></div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {!loading && philibertGames.length === 0 && bggGames.length === 0 && !error && (
+                  <div className="bg-white bg-opacity-10 backdrop-blur-lg rounded-2xl p-8 text-center">
+                    <div className="text-6xl mb-4">🎯</div>
+                    <h3 className="text-2xl font-bold text-white mb-3">Analyse Multi-Sources Prête</h3>
+                    <p className="text-purple-200 text-lg">Combinez ventes France et tendances mondiales pour une vision complète</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
         }
-      ],
-      model: data.model,
-      usage: data.usage
-    };
 
-    return res.status(200).json(claudeFormatResponse);
-
-  } catch (error) {
-    console.error('Error:', error);
-    return res.status(500).json({ 
-      error: 'Internal server error',
-      message: error.message 
-    });
-  }
-}
+        ReactDOM.render(<PhilibertAnalyzer />, document.getElementById('root'));
+    </script>
+</body>
+</html>
