@@ -276,6 +276,39 @@
 
                 {(philibertGames.length > 0 || bggGames.length > 0) && (
                   <>
+                    <div className="mb-6 flex justify-center gap-2">
+                      <button
+                        onClick={() => setSelectedSource('both')}
+                        className={`px-6 py-2 rounded-full font-semibold transition ${
+                          selectedSource === 'both'
+                            ? 'bg-purple-500 text-white'
+                            : 'bg-white bg-opacity-20 text-purple-200 hover:bg-opacity-30'
+                        }`}
+                      >
+                        Les deux
+                      </button>
+                      <button
+                        onClick={() => setSelectedSource('philibert')}
+                        className={`px-6 py-2 rounded-full font-semibold transition ${
+                          selectedSource === 'philibert'
+                            ? 'bg-purple-500 text-white'
+                            : 'bg-white bg-opacity-20 text-purple-200 hover:bg-opacity-30'
+                        }`}
+                      >
+                        Philibert
+                      </button>
+                      <button
+                        onClick={() => setSelectedSource('bgg')}
+                        className={`px-6 py-2 rounded-full font-semibold transition ${
+                          selectedSource === 'bgg'
+                            ? 'bg-purple-500 text-white'
+                            : 'bg-white bg-opacity-20 text-purple-200 hover:bg-opacity-30'
+                        }`}
+                      >
+                        BGG
+                      </button>
+                    </div>
+
                     <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
                       <div className="bg-white bg-opacity-10 backdrop-blur-lg rounded-xl p-4 text-center">
                         <p className="text-purple-200 text-sm">Jeux Philibert</p>
@@ -389,6 +422,63 @@
                     )}
                   </>
                 )}
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+                  {(selectedSource === 'philibert' || selectedSource === 'both') && philibertGames.length > 0 && (
+                    <div className="bg-white bg-opacity-10 backdrop-blur-lg rounded-2xl p-6">
+                      <h2 className="text-2xl font-bold text-white mb-4 flex items-center gap-2">
+                        <span>🇫🇷</span>
+                        Philibert France - Meilleures Ventes
+                      </h2>
+                      <p className="text-purple-200 text-sm mb-4">Les jeux qui se vendent MAINTENANT en France</p>
+                      <div className="space-y-3 max-h-96 overflow-y-auto">
+                        {philibertGames.slice(0, 20).map((game, i) => (
+                          <div
+                            key={i}
+                            className="bg-white bg-opacity-10 rounded-lg p-3 hover:bg-opacity-20 transition"
+                          >
+                            <div className="flex items-start justify-between mb-1">
+                              <span className="text-lg font-bold text-yellow-400">#{i + 1}</span>
+                              <span className="text-lg font-bold text-green-400">{game.price}</span>
+                            </div>
+                            <h3 className="text-white font-semibold text-sm mb-1">{game.title}</h3>
+                            <p className="text-purple-200 text-xs mb-1">{game.description}</p>
+                            <span className="inline-block bg-blue-500 bg-opacity-30 text-blue-200 text-xs px-2 py-1 rounded">
+                              {game.category || 'Jeu'}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {(selectedSource === 'bgg' || selectedSource === 'both') && bggGames.length > 0 && (
+                    <div className="bg-white bg-opacity-10 backdrop-blur-lg rounded-2xl p-6">
+                      <h2 className="text-2xl font-bold text-white mb-4 flex items-center gap-2">
+                        <span>🌍</span>
+                        BoardGameGeek Mondial - Top Qualité
+                      </h2>
+                      <p className="text-purple-200 text-sm mb-4">Les jeux les mieux notés dans le monde</p>
+                      <div className="space-y-3 max-h-96 overflow-y-auto">
+                        {bggGames.slice(0, 20).map((game, i) => (
+                          <div
+                            key={i}
+                            className="bg-white bg-opacity-10 rounded-lg p-3 hover:bg-opacity-20 transition"
+                          >
+                            <div className="flex items-start justify-between mb-1">
+                              <span className="text-lg font-bold text-orange-400">#{game.rank || i + 1}</span>
+                              <span className="text-sm font-semibold text-yellow-300">⭐ {game.rating || 'N/A'}</span>
+                            </div>
+                            <h3 className="text-white font-semibold text-sm mb-1">{game.title}</h3>
+                            <span className="inline-block bg-orange-500 bg-opacity-30 text-orange-200 text-xs px-2 py-1 rounded">
+                              {game.category || 'Strategy'}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
 
                 {!loading && philibertGames.length === 0 && bggGames.length === 0 && !error && (
                   <div className="bg-white bg-opacity-10 backdrop-blur-lg rounded-2xl p-8 text-center">
