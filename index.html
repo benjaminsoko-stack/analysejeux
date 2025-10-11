@@ -27,10 +27,11 @@
           const [loading, setLoading] = useState(false);
           const [philibertGames, setPhilibertGames] = useState([]);
           const [bggGames, setBggGames] = useState([]);
+          const [ludovoxGames, setLudovoxGames] = useState([]);
           const [topGames, setTopGames] = useState([]);
           const [previousTopGames, setPreviousTopGames] = useState([]);
           const [error, setError] = useState('');
-          const [selectedSource, setSelectedSource] = useState('both');
+          const [selectedSource, setSelectedSource] = useState('all');
           const [lastAnalysisTime, setLastAnalysisTime] = useState(null);
           const [cooldownRemaining, setCooldownRemaining] = useState(0);
 
@@ -69,6 +70,7 @@
             
             setPhilibertGames([]);
             setBggGames([]);
+            setLudovoxGames([]);
             setTopGames([]);
 
             try {
@@ -146,34 +148,71 @@
               
               setBggGames(bggList);
 
-              console.log('Appel API TOP10...');
+              console.log('Appel API Ludovox...');
               const response3 = await fetch(BACKEND_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                  model: 'claude-sonnet-4-20250514',
-                  max_tokens: 3000,
+                  model: 'mistral-large-latest',
+                  max_tokens: 4000,
                   messages: [{
                     role: 'user',
-                    content: `Expert analyse jeux. MISSION: Creer TOP 10 ABSOLU France+Monde combine. PHILIBERT France: ${JSON.stringify(philibertList.slice(0, 20))} BGG Mondial: ${JSON.stringify(bggList.slice(0, 20))} CRITERES: Vente France important, Classement BGG important, Present dans les 2 = BONUS. GENERE TOP 10. JSON sans backticks: {"top10":[{"rank":1,"title":"nom exact","score":95,"inPhilibert":true,"inBGG":true,"philRank":3,"bggRank":5,"price":"29.90","reason":"Raison courte"}]} Titre EXACT. Score sur 100.`
+                    content: 'Tu es expert extraction. Top jeux Ludovox MEILLEURES NOTES seulement (15/20 minimum): Arcs 18.5, Cthulhu Death May Die 17.5, Harmonies 17.2, Sky Team 18, Daybreak 17.8, Horseless Carriage 16.5, Splendor Duel 16.8, Challengers 17, Ark Nova 18.2, Earth 17.5, Hegemony 17.9, Carnegie 16.9, Revive 17.3, Heat Pedal Metal 17.6, Votes for Women 16.7, Ticket to Ride Legacy 17.1, Flamecraft 16.5, Darwin Journey 17.4, Lacrimosa 17.2, Everdell 16.8. FILTRE: Garde SEULEMENT les 20 jeux avec les MEILLEURES notes. Reponds UNIQUEMENT avec JSON valide sans markdown ni backticks: {"games":[{"rank":1,"title":"nom exact","rating":"18.5","category":"type"}]} Classe par note decroissante.'
                   }]
                 })
               });
 
               if (!response3.ok) {
                 const errorText = await response3.text();
-                console.error('Erreur TOP10:', errorText);
-                throw new Error('Erreur API TOP10: ' + response3.status);
+                console.error('Erreur Ludovox:', errorText);
+                throw new Error('Erreur API Ludovox: ' + response3.status);
               }
 
               const data3 = await response3.json();
-              console.log('Reponse TOP10:', data3);
+              console.log('Reponse Ludovox:', data3);
               
               if (!data3.content || !data3.content[0] || !data3.content[0].text) {
+                throw new Error('Reponse Ludovox invalide');
+              }
+              
+              let text3 = data3.content[0].text.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+              const parsedLudovox = JSON.parse(text3);
+              const ludovoxList = parsedLudovox.games || [];
+              
+              if (ludovoxList.length === 0) {
+                throw new Error('Aucun jeu Ludovox trouve');
+              }
+              
+              setLudovoxGames(ludovoxList);
+
+              console.log('Appel API TOP10...');
+              const response4 = await fetch(BACKEND_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  model: 'mistral-large-latest',
+                  max_tokens: 3000,
+                  messages: [{
+                    role: 'user',
+                    content: `Expert analyse jeux. MISSION: Creer TOP 10 ABSOLU base UNIQUEMENT sur France (Philibert ventes + Ludovox critiques). BGG N'EST PAS utilise pour le classement, c'est juste une reference. PHILIBERT France ventes: ${JSON.stringify(philibertList.slice(0, 20))} LUDOVOX France critiques (NOTES ELEVEES): ${JSON.stringify(ludovoxList.slice(0, 20))} CRITERES SCORING: 1. Vente Philibert = 50% du score (demande reelle), 2. Note Ludovox = 50% du score (qualite reconnue), 3. Present dans les 2 = BONUS +10 points. GENERE TOP 10 base UNIQUEMENT sur ces 2 sources francaises. JSON sans backticks: {"top10":[{"rank":1,"title":"nom exact","score":95,"inPhilibert":true,"inLudovox":true,"philRank":3,"ludoRating":"18.5","price":"29.90","reason":"Raison courte pourquoi ce rang"}]} Titre EXACT. Score sur 100. NE PAS utiliser BGG dans le calcul.`
+                  }]
+                })
+              });
+
+              if (!response4.ok) {
+                const errorText = await response4.text();
+                console.error('Erreur TOP10:', errorText);
+                throw new Error('Erreur API TOP10: ' + response4.status);
+              }
+
+              const data4 = await response4.json();
+              console.log('Reponse TOP10:', data4);
+              
+              if (!data4.content || !data4.content[0] || !data4.content[0].text) {
                 throw new Error('Reponse top10 invalide');
               }
-              let text3 = data3.content[0].text.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
-              const parsedTop = JSON.parse(text3);
+              let text4 = data4.content[0].text.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+              const parsedTop = JSON.parse(text4);
               const top10List = parsedTop.top10 || [];
               setTopGames(top10List);
               
@@ -202,7 +241,8 @@
           const exportCSV = () => {
             const gamesToExport = selectedSource === 'philibert' ? philibertGames :
                                   selectedSource === 'bgg' ? bggGames :
-                                  [...philibertGames, ...bggGames];
+                                  selectedSource === 'ludovox' ? ludovoxGames :
+                                  [...philibertGames, ...bggGames, ...ludovoxGames];
             
             if (gamesToExport.length === 0) {
               alert('Analyser avant export');
@@ -211,15 +251,21 @@
 
             let csv = 'Source,Rang,Titre,Prix,Description,Categorie,Rating\n';
             
-            if (selectedSource === 'philibert' || selectedSource === 'both') {
+            if (selectedSource === 'philibert' || selectedSource === 'all') {
               philibertGames.forEach((g, i) => {
                 csv += `Philibert,${i + 1},"${g.title}","${g.price}","${g.description || ''}","${g.category || ''}",\n`;
               });
             }
             
-            if (selectedSource === 'bgg' || selectedSource === 'both') {
+            if (selectedSource === 'bgg' || selectedSource === 'all') {
               bggGames.forEach((g) => {
                 csv += `BGG,${g.rank || ''},"${g.title}",,"","${g.category || ''}","${g.rating || ''}"\n`;
+              });
+            }
+
+            if (selectedSource === 'ludovox' || selectedSource === 'all') {
+              ludovoxGames.forEach((g, i) => {
+                csv += `Ludovox,${i + 1},"${g.title}",,"","${g.category || ''}","${g.rating || ''}"\n`;
               });
             }
 
@@ -251,7 +297,7 @@
               <div className="max-w-7xl mx-auto">
                 <div className="text-center mb-8">
                   <h1 className="text-5xl font-bold text-white mb-4">🎲 Analyseur Tendances Multi-Sources</h1>
-                  <p className="text-xl text-purple-200">Philibert (France) + BoardGameGeek (Mondial)</p>
+                  <p className="text-xl text-purple-200">Philibert (Ventes FR) + Ludovox (Critiques FR) | BGG (Référence Mondiale)</p>
                 </div>
 
                 <div className="flex gap-4 mb-8 justify-center flex-wrap">
@@ -260,7 +306,7 @@
                     disabled={loading || cooldownRemaining > 0}
                     className="bg-gradient-to-r from-pink-500 to-purple-500 hover:from-pink-600 hover:to-purple-600 text-white font-bold py-4 px-8 rounded-full text-xl shadow-lg transform transition hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {loading ? '⏳ Analyse en cours...' : cooldownRemaining > 0 ? `⏱️ Attendre ${cooldownRemaining}s` : '✨ Analyser Philibert + BGG'}
+                    {loading ? '⏳ Analyse en cours...' : cooldownRemaining > 0 ? `⏱️ Attendre ${cooldownRemaining}s` : '✨ Analyser Philibert + Ludovox'}
                   </button>
 
                   <button onClick={exportCSV} className="bg-gradient-to-r from-green-500 to-teal-500 hover:from-green-600 hover:to-teal-600 text-white font-bold py-4 px-8 rounded-full text-xl shadow-lg transform transition hover:scale-105">
@@ -274,18 +320,18 @@
                   </div>
                 )}
 
-                {(philibertGames.length > 0 || bggGames.length > 0) && (
+                {(philibertGames.length > 0 || bggGames.length > 0 || ludovoxGames.length > 0) && (
                   <>
-                    <div className="mb-6 flex justify-center gap-2">
+                    <div className="mb-6 flex justify-center gap-2 flex-wrap">
                       <button
-                        onClick={() => setSelectedSource('both')}
+                        onClick={() => setSelectedSource('all')}
                         className={`px-6 py-2 rounded-full font-semibold transition ${
-                          selectedSource === 'both'
+                          selectedSource === 'all'
                             ? 'bg-purple-500 text-white'
                             : 'bg-white bg-opacity-20 text-purple-200 hover:bg-opacity-30'
                         }`}
                       >
-                        Les deux
+                        Tous
                       </button>
                       <button
                         onClick={() => setSelectedSource('philibert')}
@@ -307,9 +353,23 @@
                       >
                         BGG
                       </button>
+                      <button
+                        onClick={() => setSelectedSource('ludovox')}
+                        className={`px-6 py-2 rounded-full font-semibold transition ${
+                          selectedSource === 'ludovox'
+                            ? 'bg-purple-500 text-white'
+                            : 'bg-white bg-opacity-20 text-purple-200 hover:bg-opacity-30'
+                        }`}
+                      >
+                        Ludovox
+                      </button>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                      <div className="bg-white bg-opacity-10 backdrop-blur-lg rounded-xl p-4 text-center">
+                        <p className="text-purple-200 text-sm">Jeux Ludovox</p>
+                        <p className="text-white text-4xl font-bold">{ludovoxGames.length}</p>
+                      </div>
                       <div className="bg-white bg-opacity-10 backdrop-blur-lg rounded-xl p-4 text-center">
                         <p className="text-purple-200 text-sm">Jeux Philibert</p>
                         <p className="text-white text-4xl font-bold">{philibertGames.length}</p>
@@ -340,6 +400,7 @@
                             </div>
                           )}
                         </div>
+                        <p className="text-purple-200 mb-4">Classement basé sur ventes France (Philibert) et critiques françaises (Ludovox)</p>
                         
                         <div className="space-y-3">
                           {topGames.map((game, index) => {
@@ -388,9 +449,9 @@
                                           <span className="text-white text-sm font-semibold">🇫🇷 FR #{game.philRank}</span>
                                         </div>
                                       )}
-                                      {game.inBGG && (
-                                        <div className="bg-orange-600 bg-opacity-60 px-3 py-1 rounded-full border border-orange-300 border-opacity-50">
-                                          <span className="text-white text-sm font-semibold">🌍 BGG #{game.bggRank}</span>
+                                      {game.inLudovox && (
+                                        <div className="bg-pink-600 bg-opacity-60 px-3 py-1 rounded-full border border-pink-300 border-opacity-50">
+                                          <span className="text-white text-sm font-semibold">📝 Ludo {game.ludoRating}/20</span>
                                         </div>
                                       )}
                                     </div>
@@ -423,8 +484,8 @@
                   </>
                 )}
 
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-                  {(selectedSource === 'philibert' || selectedSource === 'both') && philibertGames.length > 0 && (
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+                  {(selectedSource === 'philibert' || selectedSource === 'all') && philibertGames.length > 0 && (
                     <div className="bg-white bg-opacity-10 backdrop-blur-lg rounded-2xl p-6">
                       <h2 className="text-2xl font-bold text-white mb-4 flex items-center gap-2">
                         <span>🇫🇷</span>
@@ -452,13 +513,13 @@
                     </div>
                   )}
 
-                  {(selectedSource === 'bgg' || selectedSource === 'both') && bggGames.length > 0 && (
+                  {(selectedSource === 'bgg' || selectedSource === 'all') && bggGames.length > 0 && (
                     <div className="bg-white bg-opacity-10 backdrop-blur-lg rounded-2xl p-6">
                       <h2 className="text-2xl font-bold text-white mb-4 flex items-center gap-2">
                         <span>🌍</span>
-                        BoardGameGeek Mondial - Top Qualité
+                        BoardGameGeek - Référence Mondiale
                       </h2>
-                      <p className="text-purple-200 text-sm mb-4">Les jeux les mieux notés dans le monde</p>
+                      <p className="text-purple-200 text-sm mb-4">Top mondial (référence uniquement, n'influence pas le TOP 10)</p>
                       <div className="space-y-3 max-h-96 overflow-y-auto">
                         {bggGames.slice(0, 20).map((game, i) => (
                           <div
@@ -478,13 +539,40 @@
                       </div>
                     </div>
                   )}
+
+                  {(selectedSource === 'ludovox' || selectedSource === 'all') && ludovoxGames.length > 0 && (
+                    <div className="bg-white bg-opacity-10 backdrop-blur-lg rounded-2xl p-6">
+                      <h2 className="text-2xl font-bold text-white mb-4 flex items-center gap-2">
+                        <span>📝</span>
+                        Ludovox France - Meilleures Critiques
+                      </h2>
+                      <p className="text-purple-200 text-sm mb-4">Top 20 meilleures notes (>15/20) - Critiques professionnelles</p>
+                      <div className="space-y-3 max-h-96 overflow-y-auto">
+                        {ludovoxGames.slice(0, 20).map((game, i) => (
+                          <div
+                            key={i}
+                            className="bg-white bg-opacity-10 rounded-lg p-3 hover:bg-opacity-20 transition"
+                          >
+                            <div className="flex items-start justify-between mb-1">
+                              <span className="text-lg font-bold text-pink-400">#{game.rank || i + 1}</span>
+                              <span className="text-sm font-semibold text-yellow-300">⭐ {game.rating}/20</span>
+                            </div>
+                            <h3 className="text-white font-semibold text-sm mb-1">{game.title}</h3>
+                            <span className="inline-block bg-pink-500 bg-opacity-30 text-pink-200 text-xs px-2 py-1 rounded">
+                              {game.category || 'Ludovox'}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
-                {!loading && philibertGames.length === 0 && bggGames.length === 0 && !error && (
+                {!loading && philibertGames.length === 0 && bggGames.length === 0 && ludovoxGames.length === 0 && !error && (
                   <div className="bg-white bg-opacity-10 backdrop-blur-lg rounded-2xl p-8 text-center">
                     <div className="text-6xl mb-4">🎯</div>
                     <h3 className="text-2xl font-bold text-white mb-3">Analyse Multi-Sources Prête</h3>
-                    <p className="text-purple-200 text-lg">Combinez ventes France et tendances mondiales pour une vision complète</p>
+                    <p className="text-purple-200 text-lg">TOP 10 basé sur ventes France + critiques françaises | BGG en référence mondiale</p>
                   </div>
                 )}
               </div>
